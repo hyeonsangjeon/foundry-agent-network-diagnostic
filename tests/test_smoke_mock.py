@@ -38,17 +38,23 @@ class TestMockSmoke(unittest.TestCase):
             report = json.loads(raw)
 
             self.assertEqual(report["version"], diagnose.VERSION)
+            self.assertEqual(report["version"], "1.2.0")
+            self.assertEqual(report["schema_version"], "2.0")
+            self.assertIs(report["read_only"], True)
             self.assertEqual(report["mode"], "mock")
-            self.assertEqual(len(report["checks"]), 6)
+            self.assertEqual(len(report["checks"]), 8)
             self.assertIn("summary_counts", report)
+            self.assertIn("summary", report)
+            self.assertIn("root_cause", report)
             self.assertIn("support_block", report)
+            self.assertEqual(report["summary"]["total"], 8)
 
             verdict = report["verdict"]
             for key in ("direction", "headline", "detail", "corroboration"):
                 self.assertIn(key, verdict)
 
     def test_mock_report_is_neutralized(self):
-        """The report must not leak customer-framing vocabulary post-cleanup."""
+        """The report must not leak tenant-framing vocabulary post-cleanup."""
         with tempfile.TemporaryDirectory() as tmp:
             _run_main(["--mock", "--out-dir", tmp, "--no-color"])
             raw = Path(os.path.join(tmp, "report.json")).read_text(encoding="utf-8")
@@ -66,6 +72,25 @@ class TestMockSmoke(unittest.TestCase):
             self.assertEqual(code, 0)
             report = json.loads(Path(os.path.join(tmp, "report.json")).read_text(encoding="utf-8"))
             self.assertEqual([c["id"] for c in report["checks"]], ["check1", "check2"])
+
+    def test_checks_subset_7_8(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, _ = _run_main(["--mock", "--checks", "7,8", "--out-dir", tmp, "--no-color"])
+            self.assertEqual(code, 0)
+            report = json.loads(Path(os.path.join(tmp, "report.json")).read_text(encoding="utf-8"))
+            self.assertEqual([c["id"] for c in report["checks"]], ["check7", "check8"])
+            self.assertEqual(report["schema_version"], "2.0")
+            self.assertIs(report["read_only"], True)
+
+    def test_checks_subset_1_2_4_7_8(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, _ = _run_main(["--mock", "--checks", "1,2,4,7,8", "--out-dir", tmp, "--no-color"])
+            self.assertEqual(code, 0)
+            report = json.loads(Path(os.path.join(tmp, "report.json")).read_text(encoding="utf-8"))
+            self.assertEqual(
+                [c["id"] for c in report["checks"]],
+                ["check1", "check2", "check4", "check7", "check8"],
+            )
 
     def test_missing_config_live_exits_2(self):
         missing = os.path.join(tempfile.gettempdir(), "fand_does_not_exist_xyz.json")

@@ -16,10 +16,12 @@
       "apim_resource_id",
       "apim_mode",
       "dns_resolver_log",
-      "apim_gateway_log"
+      "apim_gateway_log",
+      "private_mcp",
+      "egress"
     ],
     "apim_mode_values": ["internal", "external", "PE", "unknown"],
-    "notes": "Keys starting with '_' are documentation only and are ignored by the tool. Omit or null the *_log objects to run Check 5/6 in manual-input fallback mode."
+    "notes": "Keys starting with '_' are documentation only and are ignored by the tool. Omit or null the *_log, private_mcp, or egress objects to skip those checks or run Check 5/6 in manual-input fallback mode."
   },
 
   "subscription_id": "<your-subscription-guid>",
@@ -45,5 +47,40 @@
   "apim_gateway_log": {
     "_note": "Optional. Log Analytics workspace that captures APIM gateway requests. Omit to use manual fallback for Check 6.",
     "workspace_id": "<optional-log-analytics-workspace-guid>"
+  },
+
+  "private_mcp": {
+    "_note": "Optional. Private MCP server / Private Endpoint diagnostics. Omit or null to skip. Use hostnames without URL schemes.",
+    "endpoint_host": "<your-mcp-server>.privatelink.azure-api.net",
+    "port": 443,
+    "path": "/mcp",
+    "expected_private_ip": "10.x.x.x",
+    "private_endpoint_id": "/subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.Network/privateEndpoints/<your-mcp-pe>",
+    "private_dns_zone": "privatelink.azure-api.net"
+  },
+
+  "egress": {
+    "_note": "Optional. Agent subnet egress, UDR, firewall, NSG, and proxy diagnostics. Omit or null to skip. Use hostnames without URL schemes.",
+    "route_table_id": "/subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.Network/routeTables/<your-route-table>",
+    "nsg_id": "/subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.Network/networkSecurityGroups/<your-nsg>",
+    "firewall_id": "/subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.Network/azureFirewalls/<your-firewall>",
+    "proxy_host": "<optional-proxy-host.internal>:3128",
+    "no_proxy": [
+      "localhost",
+      "127.0.0.1",
+      "168.63.129.16",
+      ".privatelink.azure-api.net"
+    ],
+    "required_fqdns": [
+      "login.microsoftonline.com",
+      "management.azure.com",
+      "mcr.microsoft.com"
+    ],
+    "required_service_tags": [
+      "AzureActiveDirectory",
+      "AzureResourceManager",
+      "Storage",
+      "AzureMonitor"
+    ]
   }
 }

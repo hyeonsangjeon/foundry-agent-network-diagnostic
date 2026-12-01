@@ -50,8 +50,8 @@
     <div class="meta">
       <span class="ro">READ-ONLY</span>
       &nbsp;mode: <strong>mock</strong>
-      &nbsp;·&nbsp; 2026-06-22T08:11:26.217959+00:00
-      &nbsp;·&nbsp; v1.0.1
+      &nbsp;·&nbsp; 2026-12-01T14:39:01.110608+00:00
+      &nbsp;·&nbsp; v1.2.0
     </div>
   </header>
 
@@ -62,7 +62,7 @@
     <p><em>Check 6 corroborates: no request reached APIM in the window — the break is before the backend.</em></p>
   </section>
 
-  <div class="counts"><span class="count" style="color:#1a7f37">2 PASS</span><span class="count" style="color:#9a6700">2 WARN</span><span class="count" style="color:#cf222e">2 FAIL</span></div>
+  <div class="counts"><span class="count" style="color:#1a7f37">2 PASS</span><span class="count" style="color:#9a6700">3 WARN</span><span class="count" style="color:#cf222e">3 FAIL</span></div>
 
   <div class="card" style="border-left:6px solid #1a7f37"><div class="card-head"><h3>Hostname resolution (VM perspective)</h3><span class="chip" style="color:#1a7f37;background:#e6f4ea;border:1px solid #1a7f3733">PASS</span></div><p class="summary">VM resolves llm.contoso-apim.contoso.example to 10.20.30.40 (expected 10.20.30.40) — baseline OK.</p><details class="evidence"><summary>Evidence (raw)</summary><pre>{
   &quot;resolved_ip&quot;: &quot;10.20.30.40&quot;,
@@ -106,13 +106,56 @@
   &quot;source&quot;: &quot;APIM gateway requests (mock)&quot;,
   &quot;query_window_utc&quot;: &quot;2026-06-18T02:10:00Z .. 2026-06-18T02:12:00Z&quot;,
   &quot;request_arrived&quot;: false
-}</pre></details></div>
+}</pre></details></div><div class="card" style="border-left:6px solid #cf222e"><div class="card-head"><h3>Private MCP server endpoint readiness</h3><span class="chip" style="color:#cf222e;background:#ffebe9;border:1px solid #cf222e33">FAIL</span></div><p class="summary">Split-horizon DNS public-IP leak for private MCP endpoint mcp-tools.privatelink.azure-api.net:443/mcp: resolved to public IP(s) 20.42.100.15 instead of a private RFC1918/ULA address. Foundry Data Proxy will route to public ingress and fail with 403 / public-network-access-disabled.</p><details class="evidence"><summary>Evidence (raw)</summary><pre>{
+  &quot;endpoint_host&quot;: &quot;mcp-tools.privatelink.azure-api.net&quot;,
+  &quot;port&quot;: 443,
+  &quot;path&quot;: &quot;/mcp&quot;,
+  &quot;expected_private_ip&quot;: &quot;10.20.30.50&quot;,
+  &quot;resolved_ips&quot;: [
+    &quot;20.42.100.15&quot;
+  ],
+  &quot;is_private_ip&quot;: false,
+  &quot;private_endpoint_state&quot;: &quot;Approved&quot;,
+  &quot;private_dns_zone&quot;: &quot;privatelink.azure-api.net&quot;,
+  &quot;tcp_ok&quot;: true,
+  &quot;tls_version&quot;: &quot;TLSv1.3&quot;,
+  &quot;cert_verified&quot;: true,
+  &quot;cert_san_match&quot;: true,
+  &quot;cert_days_remaining&quot;: 142,
+  &quot;tls_error_category&quot;: null,
+  &quot;nsg_blocking_rules&quot;: [],
+  &quot;verdict&quot;: &quot;public_ip_leak&quot;,
+  &quot;endpoint_target&quot;: &quot;mcp-tools.privatelink.azure-api.net:443/mcp&quot;
+}</pre></details><p class="fix"><strong>Suggested next step:</strong> Verify Private DNS zone &#x27;privatelink.azure-api.net&#x27; has an A record mapping mcp-tools.privatelink.azure-api.net to the Private Endpoint private IP (10.20.30.50), link the zone to the agent VNet / Azure DNS Private Resolver, and ensure conditional forwarding does not fall through to public DNS.</p></div><div class="card" style="border-left:6px solid #9a6700"><div class="card-head"><h3>Outbound egress path readiness</h3><span class="chip" style="color:#9a6700;background:#fff8e1;border:1px solid #9a670033">WARN</span></div><p class="summary">Outbound egress gaps detected: Forced tunneling (0.0.0.0/0 -&gt; 10.20.1.4); missing service-tag bypass routes (AzureActiveDirectory, Storage); firewall missing required FQDNs (mcr.microsoft.com); proxy (proxy.contoso.internal:3128) NO_PROXY missing (.privatelink.azure-api.net).</p><details class="evidence"><summary>Evidence (raw)</summary><pre>{
+  &quot;udr_forced_tunneling&quot;: true,
+  &quot;default_route_next_hop_type&quot;: &quot;VirtualAppliance&quot;,
+  &quot;default_route_next_hop_ip&quot;: &quot;10.20.1.4&quot;,
+  &quot;missing_bypass_routes&quot;: [
+    &quot;AzureActiveDirectory&quot;,
+    &quot;Storage&quot;
+  ],
+  &quot;firewall_inspected&quot;: true,
+  &quot;firewall_missing_fqdns&quot;: [
+    &quot;mcr.microsoft.com&quot;
+  ],
+  &quot;firewall_tls_inspection_enabled&quot;: false,
+  &quot;nsg_blocking_rules&quot;: [],
+  &quot;missing_service_tags&quot;: [],
+  &quot;nat_gateway_attached&quot;: false,
+  &quot;default_outbound_access&quot;: false,
+  &quot;proxy_configured&quot;: true,
+  &quot;proxy_host&quot;: &quot;proxy.contoso.internal:3128&quot;,
+  &quot;missing_no_proxy_suffixes&quot;: [
+    &quot;.privatelink.azure-api.net&quot;
+  ],
+  &quot;verdict&quot;: &quot;udr_and_proxy_egress_gap&quot;
+}</pre></details><p class="fix"><strong>Suggested next step:</strong> Allow required Foundry/Azure FQDNs on the firewall/NVA (or add service-tag bypass routes), attach an explicit NAT Gateway if defaultOutboundAccess is disabled, and include Private Link and 168.63.129.16 entries in NO_PROXY.</p></div>
 
   <section class="support">
     <h2>Support case summary (copy &amp; paste)</h2>
     <textarea class="support-box" readonly>Foundry Agent Network Diagnostic — Support Case Summary
-Generated (UTC): 2026-06-22T08:11:26.217959+00:00
-Tool version: 1.0.1  |  Mode: mock
+Generated (UTC): 2026-12-01T14:39:01.110608+00:00
+Tool version: 1.2.0  |  Mode: mock
 
 Environment (placeholders shown if values were not provided):
   Region:                  &lt;your-azure-region&gt;
@@ -124,6 +167,7 @@ Environment (placeholders shown if values were not provided):
 Root-cause verdict: DNS query never reached your resolver — the managed agent path appears to bypass this VNet DNS path
   No query for the backend FQDN was observed at the resolver during the agent call. Direction: platform supportability. Marked needs-verification — this does not prove the Data Proxy never consults this VNet&#x27;s DNS; it shows none arrived in this window.
   Check 6 corroborates: no request reached APIM in the window — the break is before the backend.
+  Suspected layer: managed_agent_dns_resolver (category=dns_platform_path, confidence=high)
 
 Check results:
   [ PASS  ] Hostname resolution (VM perspective): VM resolves llm.contoso-apim.contoso.example to 10.20.30.40 (expected 10.20.30.40) — baseline OK.
@@ -132,6 +176,8 @@ Check results:
   [ WARN  ] Topology diff vs official Template 16: 4 of 5 dimensions diverge from the official private-APIM pattern (Template 16). These divergences explain why the managed resolver path can fail before the backend is reached.
   [ FAIL  ] DNS query observation (root-cause): No DNS query for llm.contoso-apim.contoso.example arrived at the resolver in the window → the managed Data Proxy is not using this VNet DNS path. Direction: platform supportability (needs verification — do not assert the Data Proxy never uses this VNet&#x27;s DNS).
   [ FAIL  ] APIM gateway log correlation: No request reached APIM in the window → the break is BEFORE APIM (DNS stage). This corroborates Check 5.
+  [ FAIL  ] Private MCP server endpoint readiness: Split-horizon DNS public-IP leak for private MCP endpoint mcp-tools.privatelink.azure-api.net:443/mcp: resolved to public IP(s) 20.42.100.15 instead of a private RFC1918/ULA address. Foundry Data Proxy will route to public ingress and fail with 403 / public-network-access-disabled.
+  [ WARN  ] Outbound egress path readiness: Outbound egress gaps detected: Forced tunneling (0.0.0.0/0 -&gt; 10.20.1.4); missing service-tag bypass routes (AzureActiveDirectory, Storage); firewall missing required FQDNs (mcr.microsoft.com); proxy (proxy.contoso.internal:3128) NO_PROXY missing (.privatelink.azure-api.net).
 
 Notes:
   - This tool is READ-ONLY; no Azure resources were created/modified/deleted.

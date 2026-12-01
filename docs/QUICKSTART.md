@@ -18,11 +18,19 @@ only, so there is no `pip install` step.
 
 ## Step 1 — See what the tool does with the mock demo ⭐easiest (no Azure)
 
+**Option A — Pure redacted JSON on stdout (no disk writes, ideal for scripts & AI agents):**
+
+```bash
+python3 src/diagnose.py --mock --json
+```
+
+**Option B — Full self-contained HTML dashboard + JSON report:**
+
 ```bash
 python3 src/diagnose.py --config config.sample.json --mock
 ```
 
-→ Writes `report.html` and `report.json` into the current folder. Open the report:
+→ Writes `report.html` and `report.json` (schema `2.0`) into the current folder. Open the report:
 
 ```bash
 open report.html        # macOS
@@ -30,9 +38,29 @@ open report.html        # macOS
 # start report.html     # Windows
 ```
 
-**What you'll see:** a **root-cause verdict banner** at the top, **six color-coded cards**
-(green PASS / amber WARN / red FAIL / grey SKIPPED), the **Check 4 topology table**, and a
-**copy-paste support-case block** at the bottom. This demo uses no Azure and no network at all.
+**What you'll see:** a **root-cause verdict banner** at the top, **eight color-coded cards**
+(Checks 1–6 private APIM / Data Proxy DNS + Check 7 Private MCP + Check 8 Outbound Egress; green
+PASS / amber WARN / red FAIL / grey SKIPPED), the **Check 4 topology table**, and a **copy-paste
+support-case block** at the bottom. This demo uses no Azure and no network at all.
+
+---
+
+## Step 1b — Use from AI coding agents (MCP Server & `SKILL.md`)
+
+Run the zero-dependency stdio MCP server (`python3 -m src.mcp_server`, Python 3.10+ stdlib only)
+with `readOnlyHint: true`, `destructiveHint: false`, and mandatory redaction:
+
+```bash
+# Claude Code
+claude mcp add foundry-net-diag -- python3 -m src.mcp_server
+
+# OpenAI Codex CLI
+codex mcp add foundry-net-diag -- python3 -m src.mcp_server
+```
+
+For GitHub Copilot CLI (`~/.copilot/mcp-config.json`), `~/.codex/config.toml`, and the 5 MCP tool
+names (`list_diagnostic_checks`, `run_network_diagnostic`, `check_private_mcp_endpoint`,
+`check_outbound_egress`, `diff_template16_topology`), see [`../SKILL.md`](../SKILL.md).
 
 ---
 
@@ -42,7 +70,7 @@ open report.html        # macOS
 python3 -m unittest discover -s tests
 ```
 
-→ You should see `OK` and `Ran 30 tests` at the end.
+→ You should see `OK` at the end with all standard-library unit tests passing.
 
 That's everything you can do **without Azure**. For a real diagnosis, pick **one** of the two
 methods below.
@@ -60,16 +88,23 @@ bash deploy/verify-existing.sh
 → Prompts for the endpoint + network settings → writes `config.json` → runs the diagnostic →
 `report.html`. It **creates nothing**.
 
-You can also fill the config in yourself:
+You can also fill the config in yourself (optional `private_mcp` and `egress` blocks enable
+Checks 7 and 8; omit them to skip those checks cleanly):
 
 ```bash
 cp config.sample.json config.json
-# edit config.json: set backend_fqdn, expected_private_vip, etc. to real values
+# edit config.json: set backend_fqdn, expected_private_vip, and optional private_mcp / egress
 python3 src/diagnose.py --config config.json
+# or emit redacted JSON to stdout (e.g. Checks 7 & 8 only):
+python3 src/diagnose.py --config config.json --checks 7,8 --json
+# or keep local console-only output without writing files:
+python3 src/diagnose.py --config config.json --no-write --no-color
 open report.html
 ```
 
-`config.json` is gitignored, so it is never committed.
+`config.json` is gitignored, so it is never committed. Pass `--redact` with HTML output to mask
+private IPs, private endpoints, and ARM names before sharing (or `--no-redact` in `--json` mode for
+local debugging; secrets and subscription/tenant IDs are always scrubbed).
 
 ---
 

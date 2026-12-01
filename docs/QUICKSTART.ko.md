@@ -18,11 +18,19 @@ cd /path/to/foundry-agent-network-diagnostic
 
 ## 1단계 — mock 데모로 "이게 뭐 하는 도구인지" 보기 ⭐가장 쉬움 (Azure 불필요)
 
+**방법 A — stdout 순수 마스킹 JSON (파일 생성 없음, 스크립트·AI 에이전트용):**
+
+```bash
+python3 src/diagnose.py --mock --json
+```
+
+**방법 B — 자체 완결 HTML 대시보드 + JSON 리포트 생성:**
+
 ```bash
 python3 src/diagnose.py --config config.sample.json --mock
 ```
 
-→ 현재 폴더에 `report.html`, `report.json`이 생성됩니다. 리포트를 열어보세요:
+→ 현재 폴더에 `report.html`과 `report.json`(스키마 `2.0`)이 생성됩니다. 리포트를 열어보세요:
 
 ```bash
 open report.html        # macOS
@@ -30,9 +38,29 @@ open report.html        # macOS
 # start report.html     # Windows
 ```
 
-**보이는 화면:** 상단 **root-cause 판정 배너** + **6개 색깔 카드**(초록 PASS / 노랑 WARN / 빨강 FAIL /
-회색 SKIPPED) + **Check 4 토폴로지 표** + 하단 **복붙용 support-case 블록**. 여기서 도구 감을 잡으면
-됩니다. 이 데모는 Azure도 네트워크도 전혀 사용하지 않습니다.
+**보이는 화면:** 상단 **root-cause 판정 배너** + **8개 색깔 카드**(Check 1–6 프라이빗 APIM / Data
+Proxy DNS + Check 7 Private MCP + Check 8 아웃바운드 이그레스; 초록 PASS / 노랑 WARN / 빨강 FAIL /
+회색 SKIPPED) + **Check 4 토폴로지 표** + 하단 **복붙용 support-case 블록**. 이 데모는 Azure와
+네트워크를 전혀 쓰지 않습니다.
+
+---
+
+## 1-b단계 — AI 코딩 에이전트에서 쓰기 (MCP 서버 & `SKILL.md`)
+
+외부 의존성 없는 stdio MCP 서버(`python3 -m src.mcp_server`, Python 3.10+ 표준 라이브러리 전용)를
+연결하면 모든 도구가 `readOnlyHint: true`, `destructiveHint: false`, 필수 마스킹으로 동작합니다.
+
+```bash
+# Claude Code
+claude mcp add foundry-net-diag -- python3 -m src.mcp_server
+
+# OpenAI Codex CLI
+codex mcp add foundry-net-diag -- python3 -m src.mcp_server
+```
+
+GitHub Copilot CLI(`~/.copilot/mcp-config.json`), `~/.codex/config.toml`, 5개 MCP 도구 목록
+(`list_diagnostic_checks`, `run_network_diagnostic`, `check_private_mcp_endpoint`,
+`check_outbound_egress`, `diff_template16_topology`)은 [`../SKILL.md`](../SKILL.md)를 참고하세요.
 
 ---
 
@@ -42,7 +70,7 @@ open report.html        # macOS
 python3 -m unittest discover -s tests
 ```
 
-→ 마지막에 `OK` 와 `Ran 30 tests` 가 나오면 정상입니다.
+→ 마지막에 `OK`가 나오면 모든 표준 라이브러리 단위 테스트가 통과한 것입니다.
 
 여기까지가 **Azure 없이** 할 수 있는 부분입니다. 실제 환경 진단은 아래 두 방법 중 **하나만** 고르세요.
 
@@ -59,16 +87,23 @@ bash deploy/verify-existing.sh
 → 엔드포인트·네트워크 설정을 물어보고 → `config.json` 생성 → 진단 → `report.html`.
 리소스를 **생성하지 않습니다**.
 
-직접 config를 채우는 방법도 있습니다:
+직접 config를 채우는 방법도 있습니다(`private_mcp`, `egress` 블록을 채우면 Check 7·8이 활성화되고,
+생략하면 해당 체크는 안전하게 SKIP됩니다):
 
 ```bash
 cp config.sample.json config.json
-# config.json 을 열어 backend_fqdn, expected_private_vip 등 실제 값으로 채우기
+# config.json 을 열어 backend_fqdn, expected_private_vip, 선택 private_mcp / egress 입력
 python3 src/diagnose.py --config config.json
+# Check 7·8만 마스킹된 순수 JSON으로 출력:
+python3 src/diagnose.py --config config.json --checks 7,8 --json
+# 파일을 쓰지 않고 콘솔에만 출력:
+python3 src/diagnose.py --config config.json --no-write --no-color
 open report.html
 ```
 
-`config.json`은 `.gitignore`에 포함되어 커밋되지 않습니다.
+`config.json`은 `.gitignore`에 포함되어 커밋되지 않습니다. HTML 리포트를 공유하기 전 프라이빗 IP·
+Private Endpoint·ARM 이름을 가리려면 `--redact`를 붙이세요(`--json` 모드에서는 기본 적용, 로컬
+확인 시 `--no-redact` 사용 가능 — 자격 증명과 구독/테넌트 ID는 그래도 항상 마스킹됩니다).
 
 ---
 

@@ -18,6 +18,9 @@ from __future__ import annotations
 
 MOCK_BACKEND_FQDN = "llm.contoso-apim.contoso.example"
 MOCK_EXPECTED_VIP = "10.20.30.40"
+MOCK_MCP_HOST = "mcp-tools.privatelink.azure-api.net"
+MOCK_MCP_EXPECTED_IP = "10.20.30.50"
+MOCK_PROXY_HOST = "proxy.contoso.internal:3128"
 
 MOCK_SCENARIO: dict[str, dict] = {
     "check1": {
@@ -75,5 +78,40 @@ MOCK_SCENARIO: dict[str, dict] = {
         "source": "APIM gateway requests (mock)",
         "query_window_utc": "2026-06-18T02:10:00Z .. 2026-06-18T02:12:00Z",
         "request_arrived": False,        # corroborates check5
+    },
+    "check7": {
+        "endpoint_host": MOCK_MCP_HOST,
+        "port": 443,
+        "path": "/mcp",
+        "expected_private_ip": MOCK_MCP_EXPECTED_IP,
+        "resolved_ips": ["20.42.100.15"],
+        "is_private_ip": False,
+        "private_endpoint_state": "Approved",
+        "private_dns_zone": "privatelink.azure-api.net",
+        "tcp_ok": True,
+        "tls_version": "TLSv1.3",
+        "cert_verified": True,
+        "cert_san_match": True,
+        "cert_days_remaining": 142,
+        "tls_error_category": None,
+        "nsg_blocking_rules": [],
+        "verdict": "public_ip_leak",
+    },
+    "check8": {
+        "udr_forced_tunneling": True,
+        "default_route_next_hop_type": "VirtualAppliance",
+        "default_route_next_hop_ip": "10.20.1.4",
+        "missing_bypass_routes": ["AzureActiveDirectory", "Storage"],
+        "firewall_inspected": True,
+        "firewall_missing_fqdns": ["mcr.microsoft.com"],
+        "firewall_tls_inspection_enabled": False,
+        "nsg_blocking_rules": [],
+        "missing_service_tags": [],
+        "nat_gateway_attached": False,
+        "default_outbound_access": False,
+        "proxy_configured": True,
+        "proxy_host": MOCK_PROXY_HOST,
+        "missing_no_proxy_suffixes": [".privatelink.azure-api.net"],
+        "verdict": "udr_and_proxy_egress_gap",
     },
 }

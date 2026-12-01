@@ -6,6 +6,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 > 한국어 요약은 각 버전 하단의 **(한국어)** 블록을 참고하세요.
 
+## [1.2.0] - 2026-12-01
+
+8-check diagnostic expansion (Private MCP + Outbound Egress), native AI coding agent support
+(zero-dependency stdio MCP server + `SKILL.md` + pure CLI `--json`), JSON schema `2.0`, and
+defense-in-depth read-only & privacy redaction hardening.
+
+### Added
+- **Check 7 — Private MCP server endpoint readiness** (`src/checks/check7_private_mcp.py`): audits
+  private MCP server endpoints configured under optional `private_mcp` for split-horizon DNS
+  public-IP leaks, optional Private Endpoint approval state (`az network private-endpoint show`),
+  passive TCP + verified TLS/SNI handshake and certificate expiry, and optional NSG port denies.
+- **Check 8 — Outbound egress path readiness** (`src/checks/check8_outbound_egress.py`): audits the
+  agent subnet egress posture configured under optional `egress` for `defaultOutboundAccess=false`
+  without NAT/NVA, UDR `0.0.0.0/0` blackholes and forced-tunneling service-tag bypass gaps, Azure
+  Firewall missing FQDNs and TLS inspection, outbound NSG service-tag denies, and explicit proxy
+  `NO_PROXY` gaps.
+- **Zero-dependency stdio MCP server (`python3 -m src.mcp_server`) & `SKILL.md`**: JSON-RPC 2.0
+  over stdio using Python 3.10+ stdlib only, exposing 5 strictly read-only tools
+  (`list_diagnostic_checks`, `run_network_diagnostic`, `check_private_mcp_endpoint`,
+  `check_outbound_egress`, `diff_template16_topology`) with `readOnlyHint: true`,
+  `destructiveHint: false`, and mandatory redaction, paired with a ready-to-use `SKILL.md` for
+  Claude Code, OpenAI Codex CLI, and GitHub Copilot CLI.
+- **CLI `--json`, `--redact` / `--no-redact`, and `--no-write` flags** (`src/diagnose.py`): emit a
+  single pure redacted schema `2.0` JSON document to stdout with zero ANSI escape sequences and no
+  disk writes unless `--out-dir` is passed.
+- **JSON report schema `2.0`**: adds `schema_version: "2.0"`, `read_only`, `redacted`, structured
+  `summary` (`overall_status`), synthesized `root_cause` (`category`, `confidence`,
+  `suspected_layer`, `recommended_actions`), and per-check `category`.
+- **Automatic privacy redaction (`src/redaction.py`) & enforced read-only guards
+  (`src/checks/common.py`)**: always scrubs credentials, Bearer/JWT tokens, SAS signatures, API
+  keys, and subscription/tenant GUIDs; masks RFC 1918/ULA private IPs, `privatelink.*`/internal
+  hostnames, and ARM resource names when `--redact` is active (default in `--json` and mandatory in
+  MCP). Enforces an explicit read-only allowlist (`ReadOnlyViolationError`) plus RFC 1123 hostname,
+  CLI flag, ARM ID, workspace ID, and KQL literal injection guards (`InputValidationError`).
+
+### Changed
+- **Documentation & tutorial refresh (EN/KO)**: synchronized `README.md` / `README.ko.md` with
+  above-the-fold live tutorial CTA (`tutorial.html`), AI coding agent 3-line setup, 8-check
+  reference, and strengthened safety/security guarantees; updated `docs/tutorial.html`,
+  `docs/QUICKSTART*.md`, and `docs/USAGE*.md`.
+
+**(한국어)** 8개 체크 확장(Private MCP + 아웃바운드 이그레스), AI 코딩 에이전트 네이티브 지원(외부
+의존성 없는 stdio MCP 서버 + `SKILL.md` + 순수 CLI `--json`), JSON 스키마 `2.0`, 읽기 전용·자동
+마스킹 보안 강화. **추가:** Check 7(`Private MCP server endpoint readiness` — split-horizon DNS 공인 IP
+누수, PE 승인 상태, TLS/SNI 인증서 신뢰·만료, NSG 차단 점검), Check 8(`Outbound egress path readiness`
+— `defaultOutboundAccess`, UDR 강제 터널링/블랙홀, Azure Firewall FQDN/TLS 검사, NSG 아웃바운드 태그,
+프록시 `NO_PROXY` 점검), 외부 패키지 없는 stdio MCP 서버(`python3 -m src.mcp_server`, 5개 읽기 전용 도구,
+`readOnlyHint: true`, `destructiveHint: false`, 필수 마스킹)와 `SKILL.md`(Claude Code · OpenAI Codex
+CLI · GitHub Copilot CLI), CLI `--json` / `--redact` / `--no-redact` / `--no-write` 플래그, JSON 스키마
+`2.0`(`summary`, `root_cause`, 체크별 `category`), 자동 프라이버시 마스킹(`src/redaction.py`) 및 강제
+읽기 전용 허용 목록(`ReadOnlyViolationError`)·인젝션 방어(`InputValidationError`). **변경:** 영/한
+`README`, `docs/tutorial.html`, `docs/QUICKSTART*.md`, `docs/USAGE*.md`를 v1.2.0 8개 체크·MCP·`SKILL.md`
+기준으로 동기화.
+
 ## [1.1.0] - 2026-06-24
 
 Documentation & demo: an animated README hero and a 5-minute bilingual walkthrough video.
@@ -221,6 +275,7 @@ Initial public release.
 알려진 한계: Check 5/6 로그 자동 조회는 사용자 권한에 의존(없으면 수동 fallback), Data Proxy 내부 직접 관측 불가
 (주변 신호 기반 추론), SDK/Playground A/B는 가이드 제공. 검증 기준일 2026-06.
 
+[1.2.0]: https://github.com/hyeonsangjeon/foundry-agent-network-diagnostic/releases/tag/v1.2.0
 [1.1.0]: https://github.com/hyeonsangjeon/foundry-agent-network-diagnostic/releases/tag/v1.1.0
 [1.0.1]: https://github.com/hyeonsangjeon/foundry-agent-network-diagnostic/releases/tag/v1.0.1
 [1.0.0]: https://github.com/hyeonsangjeon/foundry-agent-network-diagnostic/releases/tag/v1.0.0
