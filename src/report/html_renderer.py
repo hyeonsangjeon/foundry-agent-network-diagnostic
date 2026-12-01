@@ -6,7 +6,7 @@ Constraints:
   * No JavaScript required; collapsible evidence uses native <details>.
   * Everything dynamic is HTML-escaped.
 
-Layout: header → final verdict banner → status summary → 6 color-coded check cards
+Layout: header → final verdict banner → status summary → 8 color-coded check cards
 (Check 4 rendered as the official/observed/impact topology table) → copy-paste support block.
 """
 
@@ -112,7 +112,16 @@ def _check_card(check: dict[str, Any]) -> str:
 
 def render_html(report: dict[str, Any]) -> str:
     checks = report.get("checks", [])
-    verdict = report.get("verdict", {})
+    verdict = report.get("verdict") if isinstance(report.get("verdict"), dict) else {}
+    root_cause = report.get("root_cause")
+    banner_verdict = verdict
+    if (
+        isinstance(root_cause, dict)
+        and verdict.get("direction", "unknown") == "unknown"
+        and root_cause.get("direction")
+        and root_cause.get("direction") != "unknown"
+    ):
+        banner_verdict = root_cause
     counts = report.get("summary_counts", {})
     tone = _verdict_tone(checks)
     v_fg, v_bg = _VERDICT_STYLE.get(tone, _VERDICT_STYLE["unknown"])
@@ -126,6 +135,7 @@ def render_html(report: dict[str, Any]) -> str:
 
     cards = "".join(_check_card(c) for c in checks)
     support = _esc(report.get("support_block", ""))
+    redacted_badge = ' <span class="ro">REDACTED</span>' if report.get("redacted") else ""
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -177,7 +187,7 @@ def render_html(report: dict[str, Any]) -> str:
   <header class="top">
     <h1>Foundry Agent Network Diagnostic</h1>
     <div class="meta">
-      <span class="ro">READ-ONLY</span>
+      <span class="ro">READ-ONLY</span>{redacted_badge}
       &nbsp;mode: <strong>{_esc(report.get("mode",""))}</strong>
       &nbsp;·&nbsp; {_esc(report.get("generated_utc",""))}
       &nbsp;·&nbsp; v{_esc(report.get("version",""))}
@@ -186,9 +196,9 @@ def render_html(report: dict[str, Any]) -> str:
 
   <section class="banner">
     <div class="lbl">Root-cause verdict</div>
-    <h2>{_esc(verdict.get("headline","Undetermined"))}</h2>
-    <p>{_esc(verdict.get("detail",""))}</p>
-    <p><em>{_esc(verdict.get("corroboration",""))}</em></p>
+    <h2>{_esc(banner_verdict.get("headline","Undetermined"))}</h2>
+    <p>{_esc(banner_verdict.get("detail",""))}</p>
+    <p><em>{_esc(banner_verdict.get("corroboration",""))}</em></p>
   </section>
 
   <div class="counts">{summary_chips}</div>

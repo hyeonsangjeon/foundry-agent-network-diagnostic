@@ -23,7 +23,10 @@ from .common import (
     WARN,
     CheckContext,
     CheckResult,
+    InputValidationError,
     az_json,
+    validate_azure_resource_id,
+    validate_cli_arg,
 )
 from src.reference.template16_pattern import (
     RECOMMENDED_APIM_CONNECTION_CATEGORY,
@@ -40,7 +43,13 @@ def _check_delegation(ctx: CheckContext, evidence: dict) -> bool | None:
     if not subnet_id or "<" in str(subnet_id):
         evidence["agent_subnet_delegation"] = "not provided (set agent_subnet_id to check)"
         return None
-    res = az_json(["network", "vnet", "subnet", "show", "--ids", subnet_id])
+    try:
+        clean_subnet_id = validate_azure_resource_id(str(subnet_id))
+    except InputValidationError as exc:
+        evidence["agent_subnet_delegation"] = f"skipped — invalid agent_subnet_id: {exc}"
+        evidence.setdefault("validation_errors", []).append(f"agent_subnet_id: {exc}")
+        return None
+    res = az_json(["network", "vnet", "subnet", "show", "--ids", clean_subnet_id])
     if not res["ok"]:
         evidence["agent_subnet_delegation"] = f"could not read: {res['error']}"
         return None
@@ -68,23 +77,40 @@ def run(ctx: CheckContext) -> CheckResult:
 
     # --- Connection category (best-effort, preview API) ---
     account = ctx.cfg("foundry_account")
-    project = ctx.cfg("foundry_project")
+    resource_group = ctx.cfg("resource_group", "")
     category = None
     if account and "<" not in str(account):
-        # Best-effort: list connections on the account. Shape is preview; tolerate failure.
-        res = az_json(["cognitiveservices", "account", "connection", "list",
-                       "--name", account, "--resource-group", ctx.cfg("resource_group", "")])
-        if res["ok"] and isinstance(res["data"], list):
-            cats = [c.get("properties", {}).get("category") for c in res["data"]]
-            evidence["connection_categories"] = [c for c in cats if c]
-            gateway = next((c for c in evidence["connection_categories"]
-                            if c in ("ApiManagement", "ModelGateway")), None)
-            category = gateway
-        else:
+        if "<" in str(resource_group):
             evidence["connection_lookup"] = (
-                "needs verification — could not list connections via az "
-                f"({res['error']}). Verify in the Foundry portal: Project > Connected resources."
+                "resource_group not provided; verify category in the Foundry portal."
             )
+        else:
+            try:
+                clean_account = validate_cli_arg(str(account), field_name="foundry_account")
+                clean_rg = validate_cli_arg(str(resource_group), field_name="resource_group")
+            except InputValidationError as exc:
+                evidence["connection_lookup"] = (
+                    f"skipped — invalid Foundry connection parameters ({exc}). "
+                    "Verify in the Foundry portal: Project > Connected resources."
+                )
+                evidence.setdefault("validation_errors", []).append(str(exc))
+            else:
+                # Best-effort: list connections on the account. Shape is preview; tolerate failure.
+                res = az_json([
+                    "cognitiveservices", "account", "connection", "list",
+                    "--name", clean_account, "--resource-group", clean_rg,
+                ])
+                if res["ok"] and isinstance(res["data"], list):
+                    cats = [c.get("properties", {}).get("category") for c in res["data"]]
+                    evidence["connection_categories"] = [c for c in cats if c]
+                    gateway = next((c for c in evidence["connection_categories"]
+                                    if c in ("ApiManagement", "ModelGateway")), None)
+                    category = gateway
+                else:
+                    evidence["connection_lookup"] = (
+                        "needs verification — could not list connections via az "
+                        f"({res['error']}). Verify in the Foundry portal: Project > Connected resources."
+                    )
     else:
         evidence["connection_lookup"] = "foundry_account not provided; verify category in the Foundry portal."
 
@@ -111,12 +137,19 @@ def run(ctx: CheckContext) -> CheckResult:
         status = WARN
     # delegation None → leave note from evidence
 
+    if evidence.get("validation_errors"):
+        notes.append("One or more config inputs failed validation (see evidence.validation_errors).")
+
     result.status = status
     result.summary = " ".join(notes)
     if status == WARN:
         result.remediation = (
             "For a direct Azure APIM gateway use the ApiManagement connection category, "
             f"and delegate the agent subnet to {REQUIRED_AGENT_SUBNET_DELEGATION}."
+        )
+    elif evidence.get("validation_errors"):
+        result.remediation = (
+            "Fix invalid foundry_account, resource_group, or agent_subnet_id values in config.json."
         )
     result.evidence = evidence
     return result

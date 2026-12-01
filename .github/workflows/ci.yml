@@ -31,6 +31,8 @@ jobs:
           python -m py_compile \
             src/diagnose.py \
             src/config_loader.py \
+            src/redaction.py \
+            src/mcp_server.py \
             src/checks/*.py \
             src/report/*.py \
             src/reference/*.py \
@@ -38,6 +40,24 @@ jobs:
 
       - name: Run unit tests
         run: python -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Smoke-check --mock --json stdout schema
+        run: |
+          python -c '
+          import json, subprocess, sys
+          proc = subprocess.run(
+              [sys.executable, "src/diagnose.py", "--mock", "--json"],
+              check=True,
+              capture_output=True,
+              text=True,
+          )
+          data = json.loads(proc.stdout)
+          assert data["schema_version"] == "2.0", data.get("schema_version")
+          assert data["read_only"] is True, data.get("read_only")
+          assert data["redacted"] is True, data.get("redacted")
+          assert len(data["checks"]) == 8, len(data["checks"])
+          print("OK: --mock --json schema v2.0 verified (8 checks)")
+          '
 
   scripts:
     name: Shell + Bicep validation

@@ -19,7 +19,17 @@ READ-ONLY: a Log Analytics *query* only. We assert nothing we did not observe.
 
 from __future__ import annotations
 
-from .common import FAIL, SKIPPED, WARN, CheckContext, CheckResult, az_json
+from .common import (
+    FAIL,
+    SKIPPED,
+    WARN,
+    CheckContext,
+    CheckResult,
+    InputValidationError,
+    az_json,
+    sanitize_kql_literal,
+    validate_workspace_id,
+)
 
 CHECK_ID = "check5"
 CHECK_NAME = "DNS query observation (root-cause)"
@@ -90,25 +100,41 @@ def run(ctx: CheckContext) -> CheckResult:
         result.evidence = {"mode": "manual_fallback", "backend_fqdn": fqdn}
         return result
 
+    try:
+        clean_workspace = validate_workspace_id(str(workspace))
+        clean_fqdn = sanitize_kql_literal(str(fqdn), field_name="backend_fqdn")
+    except InputValidationError as exc:
+        result.status = SKIPPED
+        result.summary = (
+            f"Rejected unsafe input before Log Analytics query ({exc}) — using manual fallback."
+        )
+        result.remediation = _MANUAL
+        result.evidence = {
+            "mode": "manual_fallback",
+            "backend_fqdn": fqdn,
+            "validation_error": str(exc),
+        }
+        return result
+
     # Best-effort automatic read. Schema varies by resolver product, so tolerate failure.
     kql = (
         f"DnsQueryLogs | where TimeGenerated > ago(1h) "
-        f"| where QueryName has '{fqdn}' | summarize count() by ResponseCode"
+        f"| where QueryName has '{clean_fqdn}' | summarize count() by ResponseCode"
     )
-    res = az_json(["monitor", "log-analytics", "query", "--workspace", workspace,
+    res = az_json(["monitor", "log-analytics", "query", "--workspace", clean_workspace,
                    "--analytics-query", kql], timeout=60)
     if not res["ok"]:
         result.status = SKIPPED
         result.summary = f"Could not auto-query DNS log ({res['error']}) — using manual fallback."
         result.remediation = _MANUAL
-        result.evidence = {"mode": "manual_fallback", "backend_fqdn": fqdn, "error": res["error"]}
+        result.evidence = {"mode": "manual_fallback", "backend_fqdn": clean_fqdn, "error": res["error"]}
         return result
 
     rows = res["data"] or []
-    evidence = {"mode": "auto", "backend_fqdn": fqdn, "rows": rows}
+    evidence = {"mode": "auto", "backend_fqdn": clean_fqdn, "rows": rows}
     if not rows:
-        return _verdict_result(result, NO_QUERY, fqdn, evidence)
+        return _verdict_result(result, NO_QUERY, clean_fqdn, evidence)
     codes = " ".join(str(r).upper() for r in rows)
     if "NXDOMAIN" in codes or "SERVFAIL" in codes or "TIMEOUT" in codes:
-        return _verdict_result(result, NXDOMAIN_OR_TIMEOUT, fqdn, evidence)
-    return _verdict_result(result, ANSWERED_BUT_FAILED, fqdn, evidence)
+        return _verdict_result(result, NXDOMAIN_OR_TIMEOUT, clean_fqdn, evidence)
+    return _verdict_result(result, ANSWERED_BUT_FAILED, clean_fqdn, evidence)

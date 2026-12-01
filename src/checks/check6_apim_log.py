@@ -17,7 +17,16 @@ READ-ONLY: a Log Analytics *query* only.
 
 from __future__ import annotations
 
-from .common import FAIL, INFO, SKIPPED, CheckContext, CheckResult, az_json
+from .common import (
+    FAIL,
+    INFO,
+    SKIPPED,
+    CheckContext,
+    CheckResult,
+    InputValidationError,
+    az_json,
+    validate_workspace_id,
+)
 
 CHECK_ID = "check6"
 CHECK_NAME = "APIM gateway log correlation"
@@ -59,12 +68,26 @@ def run(ctx: CheckContext) -> CheckResult:
         result.evidence = {"mode": "manual_fallback"}
         return result
 
+    try:
+        clean_workspace = validate_workspace_id(str(workspace))
+    except InputValidationError as exc:
+        result.status = SKIPPED
+        result.summary = (
+            f"Rejected unsafe workspace_id before Log Analytics query ({exc}) — using manual fallback."
+        )
+        result.remediation = _MANUAL
+        result.evidence = {
+            "mode": "manual_fallback",
+            "validation_error": str(exc),
+        }
+        return result
+
     apim_id = ctx.cfg("apim_resource_id", "")
     kql = (
         "ApiManagementGatewayLogs | where TimeGenerated > ago(1h) "
         "| summarize requests = count()"
     )
-    res = az_json(["monitor", "log-analytics", "query", "--workspace", workspace,
+    res = az_json(["monitor", "log-analytics", "query", "--workspace", clean_workspace,
                    "--analytics-query", kql], timeout=60)
     if not res["ok"]:
         result.status = SKIPPED
